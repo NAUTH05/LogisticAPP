@@ -1,0 +1,294 @@
+/* src/pages/TransportPage.css */
+.transport-page { animation: fadeIn 0.3s ease; }
+
+.vehicles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.vehicle-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  transition: all var(--transition-normal);
+  cursor: pointer;
+}
+
+.vehicle-card:hover {
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-card);
+  transform: translateY(-2px);
+}
+
+.vehicle-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.vehicle-plate {
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: 0.04em;
+}
+
+.vehicle-class-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.vehicle-body-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--accent-primary);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+.vehicle-reefer-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.12);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.vehicle-enterprise-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--accent-primary);
+  font-weight: 600;
+  margin-bottom: 6px;
+  padding: 2px 0;
+}
+
+.vehicle-specs {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.vehicle-spec {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.vehicle-driver-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  background: var(--accent-primary-light);
+  border-radius: var(--radius-sm);
+}
+
+.vehicle-routes { margin-bottom: 12px; }
+
+.vehicle-route-tag {
+  display: inline-block;
+  background: var(--accent-primary-light);
+  color: var(--accent-primary);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.72rem;
+  margin: 2px;
+  font-weight: 500;
+}
+
+.vehicle-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+}
+
+.btn-warning {
+  background: var(--warning-light);
+  color: var(--warning);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+.btn-warning:hover { background: rgba(245, 158, 11, 0.2); }
+
+/* ═══════ Vehicle Class Selector Grid ═══════ */
+.vehicle-class-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.vehicle-class-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 6px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: center;
+}
+
+.vehicle-class-btn:hover {
+  border-color: var(--border-default);
+  background: var(--bg-card-hover);
+}
+
+.vehicle-class-btn.active {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-light);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+}
+
+.vcb-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.vcb-desc {
+  font-size: 0.62rem;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+/* ═══════ Vehicle Detail Modal ═══════ */
+.vehicle-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.vd-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+}
+
+.vd-item span {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.vd-item strong {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.vd-item svg {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+/* ═══════ Body Type Selector ═══════ */
+.body-type-grid {
+  display: flex;
+  gap: 8px;
+}
+
+.body-type-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.body-type-btn:hover {
+  border-color: var(--border-default);
+}
+
+.body-type-btn.active {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary-light);
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+/* ═══════ Reefer Toggle ═══════ */
+.reefer-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg-input);
+  transition: all var(--transition-fast);
+}
+
+.reefer-toggle:has(input:checked) {
+  border-color: #38BDF8;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.reefer-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #38BDF8;
+  cursor: pointer;
+}
+
+.reefer-toggle-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* ═══════ Responsive ═══════ */
+@media (max-width: 768px) {
+  .vehicle-class-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .vehicle-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .body-type-grid {
+    flex-wrap: wrap;
+  }
+}

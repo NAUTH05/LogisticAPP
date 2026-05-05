@@ -1,0 +1,197 @@
+/* DriverRoutePage.css */
+.driver-route-page {
+  display: flex;
+  height: 100%;
+  min-height: calc(100vh - 60px);
+  background: var(--bg-primary);
+}
+
+.driver-route-sidebar {
+  width: 340px;
+  min-width: 340px;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.driver-route-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.driver-route-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Route summary stats */
+.driver-route-summary {
+  display: flex;
+  gap: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(56, 189, 248, 0.04);
+}
+
+.route-stat {
+  flex: 1;
+  text-align: center;
+  border-right: 1px solid var(--border);
+}
+.route-stat:last-child { border-right: none; }
+
+.route-stat-value {
+  display: block;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--accent-primary);
+}
+.route-stat-label {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Stops timeline */
+.driver-route-stops {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.route-stop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  position: relative;
+  padding-bottom: 14px;
+}
+.route-stop:last-child { padding-bottom: 0; }
+
+.route-stop-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-top: 3px;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.3);
+}
+
+.route-stop-line {
+  position: absolute;
+  left: 5px;
+  top: 16px;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+
+.route-stop-info { flex: 1; }
+.route-stop-type { font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); }
+.route-stop-name { font-size: 0.82rem; font-weight: 500; color: var(--text-primary); margin-top: 1px; }
+.route-stop-code { font-size: 0.68rem; color: var(--text-muted); }
+
+/* Orders list */
+.driver-route-orders-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.driver-order-card {
+  margin: 4px 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.driver-order-card:hover {
+  border-color: var(--accent-primary);
+  background: rgba(56, 189, 248, 0.04);
+}
+.driver-order-card.expanded {
+  border-color: var(--accent-primary);
+}
+
+.driver-order-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.driver-order-code {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+.driver-order-cargo {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.driver-order-details {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Map */
+.driver-route-map {
+  flex: 1;
+  min-height: 400px;
+}
+
+/* Marker style */
+.driver-route-marker {
+  background: none;
+  border: none;
+}
+
+/* Loading & empty */
+.driver-route-loading,
+.driver-route-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.driver-route-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Spin animation for refresh */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 1s linear infinite; }
+
+/* Responsive */
+@media (max-width: 768px) {
+  .driver-route-page { flex-direction: column; }
+  .driver-route-sidebar { width: 100%; min-width: unset; max-height: 45vh; }
+  .driver-route-map { min-height: 55vh; }
+}

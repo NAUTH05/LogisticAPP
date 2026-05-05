@@ -1,0 +1,17 @@
+/* src/pages/EnterpriseStaffPage.css */
+.staff-page { animation: fadeIn 0.3s ease; }
+
+.user-mini-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--accent-primary-light);
+  color: var(--accent-primary);
+  font-weight: 800;
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+}

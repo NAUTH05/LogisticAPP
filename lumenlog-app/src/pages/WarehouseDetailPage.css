@@ -1,0 +1,68 @@
+/* src/pages/WarehouseDetailPage.css */
+.wh-detail-page { animation: fadeIn 0.3s ease; }
+.wh-detail-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+
+/* Layout Grid */
+.wh-detail-grid { display: grid; grid-template-columns: 1fr 380px; gap: 20px; align-items: start; }
+@media (max-width: 1024px) { .wh-detail-grid { grid-template-columns: 1fr; } }
+.wh-detail-left, .wh-detail-right { display: flex; flex-direction: column; gap: 16px; }
+
+/* ═══ Compact Hero ═══ */
+.wh-compact-hero { padding: 22px !important; }
+.wh-hero-icon { width: 52px; height: 52px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; flex-shrink: 0; }
+.wh-hero-name { font-family: var(--font-heading); font-size: 1.35rem; font-weight: 800; color: var(--text-primary); margin: 0 0 6px; line-height: 1.2; }
+.wh-hero-meta { display: flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 0.8rem; }
+.divider { color: var(--border-default); }
+
+/* Fill Section */
+.wh-fill-section { margin-bottom: 20px; }
+
+/* Capacity Stats — 3 columns like mockup */
+.wh-cap-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; border-top: 1px solid var(--border-light); padding-top: 18px; text-align: center; }
+.wh-cap-stat { position: relative; }
+.wh-cap-stat:not(:last-child)::after { content: ''; position: absolute; right: 0; top: 10%; height: 80%; width: 1px; background: var(--border-light); }
+.wh-cap-stat-val { font-family: var(--font-heading); font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--text-primary); }
+.wh-cap-stat-unit { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; font-weight: 500; }
+.wh-cap-stat-label { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+
+/* ═══ Info Grid v2 ═══ */
+.wh-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.wh-info-item-v2 { display: flex; align-items: flex-start; gap: 10px; }
+.wh-info-emoji { font-size: 1.1rem; margin-top: 2px; }
+.wh-info-label { font-size: 0.68rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
+.wh-info-value { font-size: 0.875rem; color: var(--text-primary); font-weight: 500; }
+
+/* ═══ Inventory List ═══ */
+.wh-inventory-list { display: flex; flex-direction: column; gap: 2px; }
+.wh-inv-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-input); transition: background var(--transition-fast); gap: 10px; }
+.wh-inv-item:hover { background: rgba(99,102,241,0.06); }
+.wh-inv-info { flex: 1; min-width: 0; }
+.wh-inv-name { font-size: 0.85rem; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wh-inv-company { font-size: 0.72rem; color: var(--text-muted); font-style: italic; }
+.wh-inv-date { font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+.wh-inv-qty { text-align: right; flex-shrink: 0; }
+.wh-inv-qty-val { font-family: var(--font-heading); font-size: 1rem; font-weight: 800; color: var(--accent-primary); }
+.wh-inv-qty-unit { font-size: 0.68rem; color: var(--text-muted); margin-left: 3px; }
+
+/* ═══ Nearby Warehouses ═══ */
+.wh-nearby-list { display: flex; flex-direction: column; gap: 2px; }
+.wh-nearby-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; border-radius: var(--radius-md); background: var(--bg-input); cursor: pointer; transition: all var(--transition-fast); }
+.wh-nearby-item:hover { background: rgba(99,102,241,0.06); transform: translateX(2px); }
+.wh-nearby-info { flex: 1; }
+.wh-nearby-name { font-size: 0.85rem; font-weight: 600; color: var(--text-primary); margin-bottom: 2px; }
+.wh-nearby-fill { font-size: 0.75rem; font-weight: 700; }
+
+/* ═══ Reservation List ═══ */
+.wh-reservation-list { display: flex; flex-direction: column; gap: 2px; }
+.wh-res-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-input); gap: 10px; }
+.wh-res-info { flex: 1; min-width: 0; }
+.wh-res-qty { font-size: 0.9rem; font-weight: 700; color: var(--text-primary); }
+.wh-res-meta { font-size: 0.72rem; color: var(--text-muted); }
+.wh-res-notes { font-size: 0.7rem; color: var(--text-muted); font-style: italic; margin-top: 2px; }
+
+/* ═══ Reserve Modal ═══ */
+.wh-reserve-available { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-light); background: var(--bg-input); margin-bottom: 14px; font-size: 0.85rem; color: var(--text-secondary); }
+.wh-reserve-avail-val { font-family: var(--font-heading); font-weight: 800; color: var(--success); font-size: 1rem; }
+
+/* ═══ Utility ═══ */
+.btn-xs { padding: 3px 6px !important; font-size: 0.7rem !important; height: auto !important; min-height: auto !important; }
