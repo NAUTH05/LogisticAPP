@@ -5,7 +5,7 @@ import { CheckCircle, ClipboardList, Eye, Layers, Plus, Search, Truck, UserCheck
 import { useEffect, useRef, useState } from 'react';
 import AssignDriverModal from '../components/order/AssignDriverModal';
 import { useAuth } from '../contexts/AuthContext';
-import { createBatchAPI } from '../services/api';
+import { createBatchAPI, getAvailableBatchesAPI } from '../services/api';
 import useAppStore from '../store/useAppStore';
 import { getOrderStatusConfig } from '../utils/helpers';
 import './OrderPage.css';
