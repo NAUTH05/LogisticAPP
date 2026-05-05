@@ -21,6 +21,8 @@ const mapOrder = (o) => ({
   parentOrderId: o.parent_order_id || null,
   orderType: o.order_type || 'normal',
   transportBatchId: o.transport_batch_id || null,
+  requestedBatchId: o.requested_batch_id || null,
+  joinStatus: o.join_status || null,
   // Populated by driver-route endpoint
   fromLat: o.from_lat != null ? parseFloat(o.from_lat) : null,
   fromLng: o.from_lng != null ? parseFloat(o.from_lng) : null,
@@ -48,8 +50,16 @@ router.get('/', async (req, res) => {
             OR (parent_order_id IS NOT NULL AND parent_order_id IN (
               SELECT id FROM orders WHERE enterprise_id = ?
             ))
+            OR id IN (
+              SELECT parent_order_id FROM orders
+              WHERE enterprise_id = ? AND parent_order_id IS NOT NULL
+            )
+            OR (join_status = 'pending' AND requested_batch_id IN (
+              SELECT DISTINCT transport_batch_id FROM orders
+              WHERE enterprise_id = ? AND transport_batch_id IS NOT NULL
+            ))
          ORDER BY created_at DESC`,
-        [user.enterprise_id, user.enterprise_id]
+        [user.enterprise_id, user.enterprise_id, user.enterprise_id, user.enterprise_id]
       );
     }
     res.json(rows.map(mapOrder));
@@ -72,6 +82,48 @@ router.get('/driver-route', async (req, res) => {
       ORDER BY o.created_at
     `, [user.id]);
     res.json(rows.map(mapOrder));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/orders/available-batches — batches from other enterprises open for join requests
+router.get('/available-batches', async (req, res) => {
+  try {
+    const user = req.user;
+    if (!user.enterprise_id) return res.json([]);
+    const batches = await query(`
+      SELECT
+        o.transport_batch_id AS batchId,
+        MIN(o.enterprise_id) AS operatorEnterpriseId,
+        MIN(e.name) AS operatorEnterpriseName,
+        MIN(o.vehicle_id) AS vehicleId,
+        MIN(o.vehicle_plate) AS vehiclePlate,
+        MIN(v.capacity) AS vehicleCapacity,
+        MIN(v.max_volume) AS vehicleMaxVolume,
+        SUM(o.cargo_weight) AS totalWeight,
+        SUM(o.cargo_volume) AS totalVolume,
+        GROUP_CONCAT(DISTINCT o.to_warehouse_name ORDER BY o.to_warehouse_name SEPARATOR ', ') AS destinations,
+        COUNT(o.id) AS orderCount
+      FROM orders o
+      LEFT JOIN enterprises e ON o.enterprise_id = e.id
+      LEFT JOIN vehicles v ON o.vehicle_id = v.id
+      WHERE o.transport_batch_id IS NOT NULL
+        AND o.status IN ('pending', 'accepted')
+        AND o.enterprise_id != ?
+      GROUP BY o.transport_batch_id
+    `, [user.enterprise_id]);
+    res.json(batches.map(b => ({
+      batchId: b.batchId,
+      operatorEnterpriseId: b.operatorEnterpriseId,
+      operatorEnterpriseName: b.operatorEnterpriseName,
+      vehicleId: b.vehicleId,
+      vehiclePlate: b.vehiclePlate,
+      vehicleCapacity: b.vehicleCapacity != null ? parseFloat(b.vehicleCapacity) : null,
+      vehicleMaxVolume: b.vehicleMaxVolume != null ? parseFloat(b.vehicleMaxVolume) : null,
+      totalWeight: parseFloat(b.totalWeight || 0),
+      totalVolume: parseFloat(b.totalVolume || 0),
+      destinations: b.destinations || '',
+      orderCount: parseInt(b.orderCount || 0),
+    })));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -474,6 +526,89 @@ router.post('/batch', async (req, res) => {
 
     const updated = await query(`SELECT * FROM orders WHERE transport_batch_id = ?`, [batchId]);
     res.json({ batchId, orders: updated.map(mapOrder), totalWeight, totalVolume });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/orders/:id/join-request — enterprise requests to join an existing batch
+router.post('/:id/join-request', async (req, res) => {
+  try {
+    const user = req.user;
+    const { batchId } = req.body;
+    if (!batchId) return res.status(400).json({ error: 'Thiếu batchId' });
+    const o = await queryOne('SELECT * FROM orders WHERE id = ?', [req.params.id]);
+    if (!o) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
+    if (!isAdmin(user) && o.enterprise_id !== user.enterprise_id)
+      return res.status(403).json({ error: 'Không có quyền cập nhật đơn này' });
+    if (o.status !== 'pending')
+      return res.status(400).json({ error: 'Chỉ có thể yêu cầu ghép khi đơn đang Chờ xác nhận' });
+    if (o.transport_batch_id)
+      return res.status(400).json({ error: 'Đơn đã trong batch rồi' });
+    if (o.join_status === 'pending')
+      return res.status(400).json({ error: 'Đơn đã gửi yêu cầu ghép, đang chờ duyệt' });
+    const batchCheck = await queryOne(
+      'SELECT enterprise_id FROM orders WHERE transport_batch_id = ? LIMIT 1', [batchId]);
+    if (!batchCheck) return res.status(404).json({ error: 'Batch không tồn tại' });
+    await query(
+      'UPDATE orders SET requested_batch_id = ?, join_status = ?, updated_at = NOW() WHERE id = ?',
+      [batchId, 'pending', req.params.id]);
+    const updated = await queryOne('SELECT * FROM orders WHERE id = ?', [req.params.id]);
+    req.io?.emit('order:updated', mapOrder(updated));
+    res.json(mapOrder(updated));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/orders/:id/join-decision — batch operator accepts or rejects a join request
+router.post('/:id/join-decision', async (req, res) => {
+  try {
+    const user = req.user;
+    const { decision } = req.body;
+    if (!['accepted', 'rejected'].includes(decision))
+      return res.status(400).json({ error: "decision phải là 'accepted' hoặc 'rejected'" });
+    const hasRight = isAdmin(user) || isEnterpriseOwner(user) ||
+      user.enterprisePermissions?.includes('ASSIGN_DRIVER');
+    if (!hasRight) return res.status(403).json({ error: 'Cần quyền ASSIGN_DRIVER' });
+    const o = await queryOne('SELECT * FROM orders WHERE id = ?', [req.params.id]);
+    if (!o) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
+    if (o.join_status !== 'pending' || !o.requested_batch_id)
+      return res.status(400).json({ error: 'Đơn không có yêu cầu ghép đang chờ' });
+    const batchOrders = await query(
+      'SELECT * FROM orders WHERE transport_batch_id = ?', [o.requested_batch_id]);
+    if (batchOrders.length === 0) return res.status(404).json({ error: 'Batch không tồn tại' });
+    const operatorEnterpriseId = batchOrders[0].enterprise_id;
+    if (!isAdmin(user) && user.enterprise_id !== operatorEnterpriseId)
+      return res.status(403).json({ error: 'Chỉ chủ xe (operator) mới được duyệt yêu cầu ghép' });
+    const timeline = typeof o.timeline === 'string' ? JSON.parse(o.timeline) : (o.timeline || []);
+    if (decision === 'accepted') {
+      const vehicle = batchOrders[0].vehicle_id
+        ? await queryOne('SELECT * FROM vehicles WHERE id = ?', [batchOrders[0].vehicle_id])
+        : null;
+      if (vehicle) {
+        const usedWeight = batchOrders.reduce((s, bo) => s + parseFloat(bo.cargo_weight || 0), 0);
+        const usedVolume = batchOrders.reduce((s, bo) => s + parseFloat(bo.cargo_volume || 0), 0);
+        if (usedWeight + parseFloat(o.cargo_weight || 0) > parseFloat(vehicle.capacity))
+          return res.status(400).json({ error: `Quá tải: xe ${vehicle.capacity}T, đã dùng ${usedWeight}T, đơn này ${o.cargo_weight}T` });
+        if (usedVolume + parseFloat(o.cargo_volume || 0) > parseFloat(vehicle.max_volume))
+          return res.status(400).json({ error: `Quá thể tích: xe ${vehicle.max_volume}m³, đã dùng ${usedVolume}m³, đơn này ${o.cargo_volume}m³` });
+      }
+      timeline.push({
+        status: 'join_accepted', timestamp: new Date().toISOString(),
+        note: `Yêu cầu ghép tải được chấp nhận bởi ${user.display_name}`, by: user.display_name
+      });
+      await query(
+        'UPDATE orders SET transport_batch_id = ?, join_status = ?, timeline = ?, updated_at = NOW() WHERE id = ?',
+        [o.requested_batch_id, 'accepted', JSON.stringify(timeline), req.params.id]);
+    } else {
+      timeline.push({
+        status: 'join_rejected', timestamp: new Date().toISOString(),
+        note: `Yêu cầu ghép tải bị từ chối bởi ${user.display_name}`, by: user.display_name
+      });
+      await query(
+        'UPDATE orders SET join_status = ?, timeline = ?, updated_at = NOW() WHERE id = ?',
+        ['rejected', JSON.stringify(timeline), req.params.id]);
+    }
+    const updated = await queryOne('SELECT * FROM orders WHERE id = ?', [req.params.id]);
+    req.io?.emit('order:updated', mapOrder(updated));
+    res.json(mapOrder(updated));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

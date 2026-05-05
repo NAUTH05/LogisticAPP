@@ -66,6 +66,9 @@ export const assignDriverAPI = (id, data) => api.patch(`/api/orders/${id}/assign
 export const deleteOrderAPI = (id) => api.delete(`/api/orders/${id}`);
 export const getDriverRouteAPI = () => api.get('/api/orders/driver-route');
 export const createBatchAPI = (data) => api.post('/api/orders/batch', data);
+export const getAvailableBatchesAPI = () => api.get('/api/orders/available-batches');
+export const joinBatchRequestAPI = (orderId, data) => api.post(`/api/orders/${orderId}/join-request`, data);
+export const joinBatchDecisionAPI = (orderId, data) => api.post(`/api/orders/${orderId}/join-decision`, data);
 
 // ===== VEHICLES =====
 export const getVehiclesAPI = () => api.get('/api/vehicles');

@@ -20,7 +20,7 @@ const STATUS_TABS = [
 ];
 
 export default function OrderPage() {
-  const { orders, orderStatusFilter, setOrderStatusFilter, updateOrderStatus, openModal, modalState, closeModal, addOrder } = useAppStore();
+  const { orders, orderStatusFilter, setOrderStatusFilter, updateOrderStatus, openModal, modalState, closeModal, addOrder, joinBatchRequest, joinBatchDecision } = useAppStore();
   const { isAdmin, hasPermission, isDriver, currentUser } = useAuth();
   const canManageOrders = isAdmin || hasPermission('CREATE_ORDER') || hasPermission('ASSIGN_DRIVER');
   const canAssignDriver = isAdmin || hasPermission('ASSIGN_DRIVER');
@@ -34,13 +34,23 @@ export default function OrderPage() {
   const [assignOrder, setAssignOrder] = useState(null);
   const [batchSelection, setBatchSelection] = useState([]);
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [showJoinModal, setShowJoinModal] = useState(false);
+  const [joinRequestOrder, setJoinRequestOrder] = useState(null);
+  const [joinDecisionError, setJoinDecisionError] = useState('');
 
   const statusCounts = STATUS_TABS.reduce((acc, tab) => {
     acc[tab.key] = tab.key === 'all' ? orders.length : orders.filter(o => o.status === tab.key).length;
     return acc;
   }, {});
 
+  // Incoming join requests (other enterprises requesting to join my batches)
+  const incomingJoinRequests = canAssignDriver
+    ? orders.filter(o => o.joinStatus === 'pending' && o.enterpriseId !== currentUser?.enterpriseId)
+    : [];
+
   let filtered = orders;
+  // Exclude incoming join requests from the main table (shown in the panel above)
+  filtered = filtered.filter(o => !(o.joinStatus === 'pending' && o.enterpriseId !== currentUser?.enterpriseId));
   if (orderStatusFilter !== 'all') filtered = filtered.filter(o => o.status === orderStatusFilter);
   if (search) {
     const q = search.toLowerCase();
@@ -110,6 +120,45 @@ export default function OrderPage() {
         })}
       </div>
 
+      {/* Join Requests Panel — visible to batch operators */}
+      {incomingJoinRequests.length > 0 && (
+        <div style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.28)', borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, color: 'var(--warning)', fontSize: '0.88rem', marginBottom: 10 }}>
+            🔔 Yêu cầu ghép tải đang chờ duyệt ({incomingJoinRequests.length})
+          </div>
+          {joinDecisionError && (
+            <div style={{ color: 'var(--danger)', fontSize: '0.78rem', marginBottom: 8 }}>{joinDecisionError}</div>
+          )}
+          {incomingJoinRequests.map(req => (
+            <div key={req.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(0,0,0,0.18)', borderRadius: 'var(--radius-sm)', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ fontWeight: 700, color: 'var(--accent-primary)', marginRight: 8, fontSize: '0.85rem' }}>{req.code}</span>
+                <span style={{ fontSize: '0.77rem', color: 'var(--text-muted)', marginRight: 8 }}>
+                  {req.fromWarehouseName} → {req.toWarehouseName}
+                </span>
+                <span style={{ fontSize: '0.77rem', color: 'var(--warning)' }}>{req.cargoWeight}T · {req.cargoVolume}m³ · {req.cargoName}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                <button className="btn btn-success btn-sm" style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                  onClick={async () => {
+                    setJoinDecisionError('');
+                    try { await joinBatchDecision(req.id, 'accepted'); }
+                    catch (e) { setJoinDecisionError(e.response?.data?.error || e.message); }
+                  }}>✓ Chấp nhận
+                </button>
+                <button className="btn btn-danger btn-sm" style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                  onClick={async () => {
+                    setJoinDecisionError('');
+                    try { await joinBatchDecision(req.id, 'rejected'); }
+                    catch (e) { setJoinDecisionError(e.response?.data?.error || e.message); }
+                  }}>✗ Từ chối
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Orders Table */}
       <div className="card" style={{ padding: 0 }}>
         <div className="table-container">
@@ -157,6 +206,12 @@ export default function OrderPage() {
                         )}
                         {order.transportBatchId && (
                           <span style={{ fontSize: '0.62rem', background: 'rgba(56,189,248,0.12)', color: '#38BDF8', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>📦 Batch</span>
+                        )}
+                        {!order.transportBatchId && order.joinStatus === 'pending' && (
+                          <span style={{ fontSize: '0.62rem', background: 'rgba(245,158,11,0.15)', color: 'var(--warning)', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>⏳ Chờ ghép</span>
+                        )}
+                        {!order.transportBatchId && order.joinStatus === 'rejected' && (
+                          <span style={{ fontSize: '0.62rem', background: 'rgba(239,68,68,0.12)', color: 'var(--danger)', padding: '1px 6px', borderRadius: 4, fontWeight: 600 }}>❌ Từ chối ghép</span>
                         )}
                       </div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
@@ -275,6 +330,17 @@ export default function OrderPage() {
                             <CheckCircle size={12} /> Đã giao
                           </button>
                         )}
+                        {/* Yêu cầu ghép tải — for pending orders without batch */}
+                        {canCreateOrder && order.status === 'pending' && !order.transportBatchId && !order.joinStatus && order.enterpriseId === currentUser?.enterpriseId && (
+                          <button
+                            className="btn btn-ghost btn-icon btn-sm"
+                            title="Yêu cầu ghép tải với chuyến xe khác"
+                            style={{ color: 'var(--warning)', border: '1px solid rgba(245,158,11,0.3)' }}
+                            onClick={e => { e.stopPropagation(); setJoinRequestOrder(order); setShowJoinModal(true); }}
+                          >
+                            <Layers size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -323,6 +389,15 @@ export default function OrderPage() {
           orders={orders}
           onClose={() => setShowBatchModal(false)}
           onDone={() => { setBatchSelection([]); setShowBatchModal(false); }}
+        />
+      )}
+
+      {/* Available Batches / Join Request Modal */}
+      {showJoinModal && joinRequestOrder && (
+        <AvailableBatchesModal
+          order={joinRequestOrder}
+          onClose={() => { setShowJoinModal(false); setJoinRequestOrder(null); }}
+          onRequest={joinBatchRequest}
         />
       )}
     </div>
@@ -414,6 +489,111 @@ function BatchModal({ orderIds, orders, onClose, onDone }) {
           <button className="btn btn-secondary" onClick={onClose}>Hủy</button>
           <button className="btn btn-primary" onClick={handleBatch} disabled={loading || weightOk === false || volumeOk === false}>
             {loading ? 'Đang gộp...' : <><Layers size={14} /> Xác nhận gộp</>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── AvailableBatchesModal ─────────────────────────────────────
+function AvailableBatchesModal({ order, onClose, onRequest }) {
+  const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedBatchId, setSelectedBatchId] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getAvailableBatchesAPI()
+      .then(r => setBatches(r.data))
+      .catch(e => setError(e.response?.data?.error || e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const selectedBatch = batches.find(b => b.batchId === selectedBatchId);
+  const remainingWeight = selectedBatch?.vehicleCapacity != null
+    ? selectedBatch.vehicleCapacity - selectedBatch.totalWeight : null;
+  const overWeight = remainingWeight != null && parseFloat(order.cargoWeight || 0) > remainingWeight;
+
+  const handleSubmit = async () => {
+    if (!selectedBatchId) return setError('Vui lòng chọn một chuyến xe');
+    setSubmitting(true); setError('');
+    try {
+      await onRequest(order.id, selectedBatchId);
+      onClose();
+    } catch (e) {
+      setError(e.response?.data?.error || e.message);
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="modal animate-slide-up" style={{ maxWidth: 500 }}>
+        <div className="modal-header">
+          <div className="modal-title"><Layers size={18} color="var(--warning)" /> Yêu cầu ghép tải</div>
+          <button className="btn btn-ghost btn-icon" onClick={onClose}>&times;</button>
+        </div>
+        <div className="modal-body">
+          <div style={{ background: 'rgba(56,189,248,0.06)', border: '1px solid rgba(56,189,248,0.15)', borderRadius: 'var(--radius-md)', padding: '10px 14px', marginBottom: 14, fontSize: '0.82rem' }}>
+            <div style={{ fontWeight: 700, color: 'var(--accent-primary)', marginBottom: 4 }}>📦 Đơn cần ghép: {order.code}</div>
+            <div style={{ color: 'var(--text-secondary)' }}>{order.fromWarehouseName} → {order.toWarehouseName}</div>
+            <div style={{ color: 'var(--text-muted)' }}>{order.cargoWeight}T · {order.cargoVolume}m³ · {order.cargoName}</div>
+          </div>
+
+          {error && <div style={{ background: 'rgba(239,68,68,0.08)', color: 'var(--danger)', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', marginBottom: 12 }}>{error}</div>}
+
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>Đang tải chuyến xe...</div>
+          ) : batches.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+              Không có chuyến xe nào từ DN khác đang mở ghép tải.
+            </div>
+          ) : (
+            <div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 10 }}>Chọn chuyến xe muốn ghép:</div>
+              {batches.map(b => (
+                <div key={b.batchId} onClick={() => setSelectedBatchId(b.batchId)}
+                  style={{
+                    padding: '10px 12px', borderRadius: 'var(--radius-sm)', marginBottom: 8,
+                    cursor: 'pointer', transition: 'all 0.15s',
+                    border: `1px solid ${selectedBatchId === b.batchId ? 'var(--warning)' : 'var(--border)'}`,
+                    background: selectedBatchId === b.batchId ? 'rgba(245,158,11,0.10)' : 'rgba(0,0,0,0.15)',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                      {b.vehiclePlate ? `🚛 ${b.vehiclePlate}` : '🚛 Chưa có xe'}
+                      <span style={{ color: 'var(--text-muted)', fontWeight: 400, marginLeft: 8 }}>{b.operatorEnterpriseName}</span>
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                      📍 {b.destinations || 'Không rõ điểm đến'}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      {b.orderCount} đơn · {b.totalWeight.toFixed(1)}T
+                      {b.vehicleCapacity != null && ` / ${b.vehicleCapacity}T`}
+                      {b.vehicleMaxVolume != null && ` · ${b.totalVolume.toFixed(1)}m³ / ${b.vehicleMaxVolume}m³`}
+                    </div>
+                  </div>
+                  {selectedBatchId === b.batchId && (
+                    <span style={{ color: 'var(--warning)', fontWeight: 700, fontSize: '1.1rem' }}>✓</span>
+                  )}
+                </div>
+              ))}
+              {overWeight && (
+                <div style={{ color: 'var(--warning)', fontSize: '0.78rem', background: 'rgba(245,158,11,0.08)', padding: '7px 10px', borderRadius: 'var(--radius-sm)', marginTop: 6 }}>
+                  ⚠️ Đơn này ({order.cargoWeight}T) có thể vượt sức chứa còn lại ({remainingWeight?.toFixed(1)}T). Operator sẽ quyết định cuối cùng.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="modal-footer">
+          <button className="btn btn-secondary" onClick={onClose}>Hủy</button>
+          <button className="btn btn-primary" onClick={handleSubmit}
+            disabled={!selectedBatchId || submitting || loading}>
+            {submitting ? 'Đang gửi...' : <>📤 Gửi yêu cầu ghép</>}
           </button>
         </div>
       </div>

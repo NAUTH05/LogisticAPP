@@ -1,10 +1,23 @@
 // src/store/useAppStore.js — No Firebase, uses REST API
 import { create } from 'zustand';
 import {
-  getWarehousesAPI, createWarehouseAPI, updateWarehouseAPI, deleteWarehouseAPI,
-  getOrdersAPI, createOrderAPI, updateOrderStatusAPI, assignDriverAPI,
-  getVehiclesAPI, createVehicleAPI, updateVehicleAPI, updateVehicleStatusAPI, deleteVehicleAPI,
-  getDocksAPI, createDockAPI, deleteDockAPI,
+  assignDriverAPI,
+  createDockAPI,
+  createOrderAPI,
+  createVehicleAPI,
+  createWarehouseAPI,
+  deleteDockAPI,
+  deleteVehicleAPI,
+  deleteWarehouseAPI,
+  getDocksAPI,
+  getOrdersAPI,
+  getVehiclesAPI,
+  getWarehousesAPI,
+  joinBatchDecisionAPI,
+  joinBatchRequestAPI,
+  updateOrderStatusAPI,
+  updateVehicleAPI, updateVehicleStatusAPI,
+  updateWarehouseAPI,
 } from '../services/api';
 
 const useAppStore = create((set, get) => ({
@@ -162,8 +175,10 @@ const useAppStore = create((set, get) => ({
       set(s => ({
         orders: [...data.orders.filter(o => !s.orders.find(x => x.id === o.id)), ...s.orders]
       }));
-      get().addNotification({ type: 'order_new', title: 'Đơn cross-DN',
-        message: `Đã tạo ${data.orders.length} đơn: ${data.orders.map(o => o.code).join(' + ')}` });
+      get().addNotification({
+        type: 'order_new', title: 'Đơn cross-DN',
+        message: `Đã tạo ${data.orders.length} đơn: ${data.orders.map(o => o.code).join(' + ')}`
+      });
       return data;
     }
     // Normal single order
@@ -184,6 +199,18 @@ const useAppStore = create((set, get) => ({
       vehicles: s.vehicles.map(v => v.id === vehicleId ? { ...v, status: 'busy' } : v),
     }));
     get().addNotification({ type: 'order_status', title: 'Đơn hàng được phân công', message: `Xe ${vehiclePlate} — Tài xế: ${driverName}` });
+  },
+
+  joinBatchRequest: async (orderId, batchId) => {
+    const res = await joinBatchRequestAPI(orderId, { batchId });
+    set(s => ({ orders: s.orders.map(o => o.id === orderId ? res.data : o) }));
+    return res.data;
+  },
+
+  joinBatchDecision: async (orderId, decision) => {
+    const res = await joinBatchDecisionAPI(orderId, { decision });
+    set(s => ({ orders: s.orders.map(o => o.id === orderId ? res.data : o) }));
+    return res.data;
   },
 
   // ===== Notifications (local only) =====
