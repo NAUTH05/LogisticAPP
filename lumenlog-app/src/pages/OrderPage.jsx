@@ -799,11 +799,20 @@ function CreateOrderModal({ onClose, onSave }) {
   const isCrossDN = fromWh && toWh && fromWh.enterpriseId && toWh.enterpriseId
     && fromWh.enterpriseId !== toWh.enterpriseId;
 
+  // Ownership guard: at least one warehouse must belong to the user's enterprise
+  const myEntId = currentUser?.enterpriseId;
+  const isBlockedBothForeign = !!(fromWh?.enterpriseId && toWh?.enterpriseId
+    && myEntId
+    && fromWh.enterpriseId !== myEntId
+    && toWh.enterpriseId !== myEntId);
+
   const handleSave = async () => {
     if (!form.fromWarehouseId || !form.toWarehouseId)
       return setError('Vui lòng chọn kho lấy và kho giao hàng');
     if (form.fromWarehouseId === form.toWarehouseId)
       return setError('Kho lấy và kho giao không thể giống nhau');
+    if (isBlockedBothForeign)
+      return setError('Không thể tạo đơn: cả 2 kho đều không thuộc DN bạn. Ít nhất 1 kho phải của DN bạn.');
     if (!form.cargoName.trim())
       return setError('Vui lòng nhập tên hàng hóa');
     if (isCrossDN) {
@@ -873,7 +882,16 @@ function CreateOrderModal({ onClose, onSave }) {
               </select>
             </div>
 
-            {isCrossDN && (
+            {isBlockedBothForeign && (
+              <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.4)', borderRadius: 'var(--radius-md)', padding: '10px 14px', fontSize: '0.82rem' }}>
+                <div style={{ color: 'var(--danger)', fontWeight: 700 }}>🚫 Không được phép</div>
+                <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+                  Cả 2 kho đều không thuộc doanh nghiệp của bạn. Ít nhất 1 kho phải là của DN bạn.
+                </div>
+              </div>
+            )}
+
+            {isCrossDN && !isBlockedBothForeign && (
               <div style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: 'var(--radius-md)', padding: '10px 14px', fontSize: '0.82rem' }}>
                 <div style={{ color: 'var(--warning)', fontWeight: 700, marginBottom: 6 }}>⚠️ Đơn cross-DN</div>
                 <div style={{ color: 'var(--text-secondary)', marginBottom: 10 }}>

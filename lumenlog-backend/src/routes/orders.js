@@ -154,6 +154,19 @@ router.post('/', async (req, res) => {
     const toWh = await queryOne('SELECT enterprise_id, lat, lng FROM warehouses WHERE id = ?', [toWarehouseId]);
     const fromEntId = fromWh?.enterprise_id;
     const toEntId = toWh?.enterprise_id;
+
+    // ── Ownership guard: at least one warehouse must belong to the user's enterprise ──
+    // This prevents DN A from creating orders using only DN B's warehouses.
+    if (!isAdmin(user) && user.enterprise_id) {
+      const ownsFrom = !fromEntId || fromEntId === user.enterprise_id;
+      const ownsTo = !toEntId || toEntId === user.enterprise_id;
+      if (!ownsFrom && !ownsTo) {
+        return res.status(403).json({
+          error: 'Không thể tạo đơn: cả 2 kho đều không thuộc doanh nghiệp của bạn. Ít nhất 1 kho phải thuộc DN bạn.'
+        });
+      }
+    }
+
     const isCrossDN = fromEntId && toEntId && fromEntId !== toEntId;
 
     if (isCrossDN) {
