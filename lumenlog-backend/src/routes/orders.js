@@ -85,14 +85,15 @@ router.get('/driver-route', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// GET /api/orders/available-batches — batches from other enterprises open for join requests
+// GET /api/orders/available-batches — trips from other enterprises open for join requests
+// Includes: formal batches (transport_batch_id) + single-vehicle trips (grouped by vehicle_id)
 router.get('/available-batches', async (req, res) => {
   try {
     const user = req.user;
     if (!user.enterprise_id) return res.json([]);
     const batches = await query(`
       SELECT
-        o.transport_batch_id AS batchId,
+        COALESCE(o.transport_batch_id, o.vehicle_id) AS batchId,
         MIN(o.enterprise_id) AS operatorEnterpriseId,
         MIN(e.name) AS operatorEnterpriseName,
         MIN(o.vehicle_id) AS vehicleId,
@@ -106,10 +107,10 @@ router.get('/available-batches', async (req, res) => {
       FROM orders o
       LEFT JOIN enterprises e ON o.enterprise_id = e.id
       LEFT JOIN vehicles v ON o.vehicle_id = v.id
-      WHERE o.transport_batch_id IS NOT NULL
+      WHERE o.vehicle_id IS NOT NULL
         AND o.status IN ('pending', 'accepted')
         AND o.enterprise_id != ?
-      GROUP BY o.transport_batch_id
+      GROUP BY COALESCE(o.transport_batch_id, o.vehicle_id)
     `, [user.enterprise_id]);
     res.json(batches.map(b => ({
       batchId: b.batchId,
@@ -443,10 +444,13 @@ router.patch('/:id/assign', async (req, res) => {
     );
     if (existingBatchOrder?.transport_batch_id) {
       batchId = existingBatchOrder.transport_batch_id;
-    } else if (usedWeight > 0) {
-      // Vehicle has orders but no batch yet → create one
+    } else {
+      // Always create a batch — enables join requests from other enterprises
       batchId = uuidv4();
-      await query('UPDATE orders SET transport_batch_id = ? WHERE vehicle_id = ? AND status IN (\'accepted\',\'in_transit\')', [batchId, vehicleId]);
+      if (usedWeight > 0) {
+        // Group existing orders on this vehicle into the new batch
+        await query('UPDATE orders SET transport_batch_id = ? WHERE vehicle_id = ? AND status IN (\'accepted\',\'in_transit\')', [batchId, vehicleId]);
+      }
     }
 
     const timeline = typeof o.timeline === 'string' ? JSON.parse(o.timeline) : (o.timeline || []);
@@ -545,9 +549,11 @@ router.post('/:id/join-request', async (req, res) => {
       return res.status(400).json({ error: 'Đơn đã trong batch rồi' });
     if (o.join_status === 'pending')
       return res.status(400).json({ error: 'Đơn đã gửi yêu cầu ghép, đang chờ duyệt' });
+    // batchId can be a real transport_batch_id OR a vehicle_id (for single-vehicle trips)
     const batchCheck = await queryOne(
-      'SELECT enterprise_id FROM orders WHERE transport_batch_id = ? LIMIT 1', [batchId]);
-    if (!batchCheck) return res.status(404).json({ error: 'Batch không tồn tại' });
+      'SELECT enterprise_id FROM orders WHERE transport_batch_id = ? OR vehicle_id = ? LIMIT 1',
+      [batchId, batchId]);
+    if (!batchCheck) return res.status(404).json({ error: 'Chuyến xe không tồn tại' });
     await query(
       'UPDATE orders SET requested_batch_id = ?, join_status = ?, updated_at = NOW() WHERE id = ?',
       [batchId, 'pending', req.params.id]);
@@ -571,16 +577,34 @@ router.post('/:id/join-decision', async (req, res) => {
     if (!o) return res.status(404).json({ error: 'Không tìm thấy đơn hàng' });
     if (o.join_status !== 'pending' || !o.requested_batch_id)
       return res.status(400).json({ error: 'Đơn không có yêu cầu ghép đang chờ' });
-    const batchOrders = await query(
+    // requested_batch_id can be a real batch_id or a vehicle_id (for single-vehicle trips)
+    let batchOrders = await query(
       'SELECT * FROM orders WHERE transport_batch_id = ?', [o.requested_batch_id]);
-    if (batchOrders.length === 0) return res.status(404).json({ error: 'Batch không tồn tại' });
+    let realBatchId = o.requested_batch_id;
+
+    if (batchOrders.length === 0) {
+      // Treat requested_batch_id as vehicle_id — promote to a real batch
+      batchOrders = await query(
+        `SELECT * FROM orders WHERE vehicle_id = ? AND status IN ('accepted','in_transit')`,
+        [o.requested_batch_id]);
+      if (batchOrders.length === 0)
+        return res.status(404).json({ error: 'Chuyến xe không còn tồn tại' });
+      realBatchId = uuidv4();
+      await query(
+        `UPDATE orders SET transport_batch_id = ? WHERE vehicle_id = ? AND status IN ('accepted','in_transit')`,
+        [realBatchId, o.requested_batch_id]);
+      // Update the join request to point to the real batch
+      await query('UPDATE orders SET requested_batch_id = ? WHERE id = ?', [realBatchId, o.id]);
+    }
+
     const operatorEnterpriseId = batchOrders[0].enterprise_id;
     if (!isAdmin(user) && user.enterprise_id !== operatorEnterpriseId)
       return res.status(403).json({ error: 'Chỉ chủ xe (operator) mới được duyệt yêu cầu ghép' });
     const timeline = typeof o.timeline === 'string' ? JSON.parse(o.timeline) : (o.timeline || []);
     if (decision === 'accepted') {
-      const vehicle = batchOrders[0].vehicle_id
-        ? await queryOne('SELECT * FROM vehicles WHERE id = ?', [batchOrders[0].vehicle_id])
+      const vehicleId = batchOrders[0].vehicle_id;
+      const vehicle = vehicleId
+        ? await queryOne('SELECT * FROM vehicles WHERE id = ?', [vehicleId])
         : null;
       if (vehicle) {
         const usedWeight = batchOrders.reduce((s, bo) => s + parseFloat(bo.cargo_weight || 0), 0);
@@ -594,9 +618,22 @@ router.post('/:id/join-decision', async (req, res) => {
         status: 'join_accepted', timestamp: new Date().toISOString(),
         note: `Yêu cầu ghép tải được chấp nhận bởi ${user.display_name}`, by: user.display_name
       });
+      // Assign the batch's vehicle+driver to the joined order and set accepted
+      const driverNote = vehicle ? ` — Xe: ${batchOrders[0].vehicle_plate}, Tài xế: ${batchOrders[0].driver_name}` : '';
+      timeline.push({
+        status: 'accepted', timestamp: new Date().toISOString(),
+        note: `Tự động ghép xe theo chuyến${driverNote}`, by: 'system'
+      });
       await query(
-        'UPDATE orders SET transport_batch_id = ?, join_status = ?, timeline = ?, updated_at = NOW() WHERE id = ?',
-        [o.requested_batch_id, 'accepted', JSON.stringify(timeline), req.params.id]);
+        `UPDATE orders SET
+          transport_batch_id = ?, join_status = ?, timeline = ?,
+          vehicle_id = ?, vehicle_plate = ?, driver_id = ?, driver_name = ?,
+          status = 'accepted', updated_at = NOW()
+         WHERE id = ?`,
+        [realBatchId, 'accepted', JSON.stringify(timeline),
+          batchOrders[0].vehicle_id, batchOrders[0].vehicle_plate,
+          batchOrders[0].driver_id, batchOrders[0].driver_name,
+          req.params.id]);
     } else {
       timeline.push({
         status: 'join_rejected', timestamp: new Date().toISOString(),

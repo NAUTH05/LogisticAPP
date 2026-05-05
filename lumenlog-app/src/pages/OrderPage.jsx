@@ -1,7 +1,7 @@
 ﻿// src/pages/OrderPage.jsx
 import { format, formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { CheckCircle, ClipboardList, Eye, Layers, Plus, Search, Truck, UserCheck, XCircle } from 'lucide-react';
+import { CheckCircle, ChevronLeft, ChevronRight, ClipboardList, Eye, Layers, Plus, Search, Truck, UserCheck, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import AssignDriverModal from '../components/order/AssignDriverModal';
 import { useAuth } from '../contexts/AuthContext';
@@ -37,11 +37,19 @@ export default function OrderPage() {
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [joinRequestOrder, setJoinRequestOrder] = useState(null);
   const [joinDecisionError, setJoinDecisionError] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+
+  // Reset page when filter or search changes
+  useEffect(() => { setPage(1); }, [search, orderStatusFilter]);
 
   const statusCounts = STATUS_TABS.reduce((acc, tab) => {
     acc[tab.key] = tab.key === 'all' ? orders.length : orders.filter(o => o.status === tab.key).length;
     return acc;
   }, {});
+
+  // Reset page when filter or search changes
+  useEffect(() => { setPage(1); }, [search, orderStatusFilter]);
 
   // Incoming join requests (other enterprises requesting to join my batches)
   const incomingJoinRequests = canAssignDriver
@@ -61,6 +69,9 @@ export default function OrderPage() {
       o.cargoName?.toLowerCase().includes(q)
     );
   }
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="order-page animate-fade-in">
@@ -177,7 +188,7 @@ export default function OrderPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map(order => {
+              {paginated.map(order => {
                 const cfg = getOrderStatusConfig(order.status);
                 return (
                   <tr key={order.id} onClick={() => setSelectedOrder(order)}>
@@ -359,6 +370,37 @@ export default function OrderPage() {
             </div>
           )}
         </div>
+
+        {/* Pagination */}
+        {filtered.length > PAGE_SIZE && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', borderTop: '1px solid var(--border)', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            <span>Đang hiển {Math.min((page - 1) * PAGE_SIZE + 1, filtered.length)}–{Math.min(page * PAGE_SIZE, filtered.length)} / {filtered.length} đơn</span>
+            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
+                <ChevronLeft size={15} />
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter(p => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+                .reduce((acc, p, idx, arr) => {
+                  if (idx > 0 && p - arr[idx - 1] > 1) acc.push('...');
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((p, i) => p === '...' ? (
+                  <span key={`dots-${i}`} style={{ padding: '0 4px' }}>…</span>
+                ) : (
+                  <button key={p} className={`btn btn-sm ${page === p ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ minWidth: 30, padding: '2px 6px' }}
+                    onClick={() => setPage(p)}>{p}
+                  </button>
+                ))
+              }
+              <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Order Detail Modal */}
